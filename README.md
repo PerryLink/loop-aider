@@ -1,4 +1,5 @@
 # loop-aider — Autonomous Driving Layer for Aider CLI
+[![Gitee](https://img.shields.io/badge/Gitee-mirror-c71d23?logo=gitee)](https://gitee.com/perrylink/loop-aider)
 
 **Aider is the engine, loop-aider is the steering wheel.** Set a goal, walk away. It drives the full dev loop — requirements to verified completion — hands-free.
 
