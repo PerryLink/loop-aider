@@ -461,6 +461,7 @@ class Scheduler:
                 "narrative_1k", ""
             ),
             "cwd": str(self.run_dir),
+            "artifacts_dir": str(self.run_dir / "artifacts"),
         }
 
     def _artifact_roots(self) -> list[Path]:

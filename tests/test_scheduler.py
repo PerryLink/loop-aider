@@ -471,3 +471,10 @@ class TestSemanticCommitWiring:
         result.success = True
         scheduler._maybe_commit_phase("part_2_2", 1, result)
         scheduler.git_manager.create_semantic_commit.assert_not_called()
+
+
+def test_template_vars_include_artifacts_dir(scheduler, temp_run_dir):
+    """模板变量中的 artifacts_dir 应与 artifacts 搜索目录一致。"""
+    vars_ = scheduler._build_template_vars("part_1_1")
+    assert vars_["artifacts_dir"] == str(Path(temp_run_dir) / "artifacts")
+    assert vars_["cwd"] == str(Path(temp_run_dir).resolve())
