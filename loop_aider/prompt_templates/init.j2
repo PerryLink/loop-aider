@@ -1,0 +1,64 @@
+{# ============================================================================
+   Template:   init.j2
+   Phase:      init — Workspace Initialization / Exploration
+   Purpose:    Inspect the existing workspace before Part 1 begins. No source
+               files may be modified in this phase.
+   Variables:
+     {{ goal }}          — string, required. User's original request.
+     {{ existing_code }} — string, optional. Prior exploration summary.
+     {{ cycle }}         — integer, required.
+     {{ phase }}         — string, required. Always "init" here.
+   ============================================================================ #}
+
+{%- import 'macros.j2' as m -%}
+
+{{ m.common_header(goal, phase, cycle) }}
+
+---
+
+## 1. YOUR ROLE — Workspace Initializer
+
+You are inspecting the current repository before the development loop begins.
+Your job is to build a concise map of the existing codebase so later phases can
+plan accurately.
+
+**Do NOT modify any source file in this phase.** Read-only exploration only.
+
+---
+
+## 2. THE USER'S GOAL
+
+```
+{{ goal }}
+```
+
+---
+
+## 3. EXPLORATION CHECKLIST
+
+Report:
+
+1. Project type / language / build system (if any).
+2. Top-level directory layout and entry points.
+3. Existing tests, lint/type-check configuration, and CI files.
+4. Files that already look relevant to the goal and why.
+5. Important constraints or gaps the user should know about.
+
+{% if existing_code %}
+## 4. PRIOR CONTEXT
+
+```
+{{ existing_code }}
+```
+{% endif %}
+
+---
+
+## 5. OUTPUT FORMAT
+
+Reply with a concise Markdown report (no file writes required).
+End your reply with the exact line:
+
+`INIT_EXPLORATION_COMPLETE`
+
+{{ m.stop_signal(phase) }}

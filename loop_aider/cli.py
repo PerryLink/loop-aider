@@ -25,7 +25,9 @@ from __future__ import annotations
 import argparse
 import sys
 
+from loop_aider import __version__
 from loop_aider.config import Config
+from loop_aider.scheduler import Scheduler
 from loop_aider.state_machine import StateMachine
 
 
@@ -166,24 +168,32 @@ def _cmd_run(args: argparse.Namespace):
     if health == HealthStatus.COMPATIBLE_WITH_WARNINGS:
         print(f"WARNING: Aider {mgr.get_version()} 存在已知兼容性限制。")
 
+    # 进入完整调度循环（Scheduler 会处理 init → part_1_1、路由、收敛、
+    # artifact 记录与语义化 Git 提交）
+    scheduler = Scheduler(
+        run_dir=".",
+        state_dir=config.state_dir,
+        goal=config.user_request,
+        mode=config.mode,
+        max_cycles=config.max_cycles,
+        convergence_rounds=config.convergence_rounds,
+        aider_timeout_seconds=config.aider_timeout_seconds,
+        aider_retry_count=config.aider_retry_count,
+        model=config.model,
+    )
+
     # 输出启动信息
-    print(f"loop-aider v0.1.0 | Phase: {state['progress']['phase']}")
+    print(f"loop-aider v{__version__} | Phase: {scheduler.state['progress']['phase']}")
     print(f"Aider: {mgr.get_version()} | Mode: {config.mode}")
     print(f"Goal: {config.user_request}")
 
-    # 执行当前 phase
-    result = mgr.run_phase(
-        phase=state["progress"]["phase"],
-        template_vars={
-            "goal": config.user_request,
-            "cycle": state["progress"]["cycle"],
-        },
-    )
+    final_state = scheduler.run()
+    termination = final_state.get("termination", {})
     print(
-        f"Completed | Exit: {result.exit_code} | "
-        f"Duration: {result.duration_ms}ms"
+        f"Finished | Status: {termination.get('status')} | "
+        f"Reason: {termination.get('exit_reason')}"
     )
-    sys.exit(0 if result.exit_code == 0 else 1)
+    sys.exit(0 if termination.get("status") == "completed" else 1)
 
 
 def _cmd_status():
@@ -205,7 +215,7 @@ def _cmd_status():
 
 
 def _cmd_resume():
-    """执行 resume 子命令 —— 显示当前可恢复的状态信息。"""
+    """执行 resume 子命令 —— 从 state.json 断点重新进入调度循环。"""
     sm = StateMachine()
     state = sm.load_state()
     print(
@@ -213,8 +223,29 @@ def _cmd_resume():
         f"Cycle={state['progress']['cycle']} "
         f"Status={state['termination']['status']}"
     )
-    if state["termination"]["status"] == "running":
-        print("上次运行未正常终止，可从当前 phase 恢复。")
+    if state["termination"]["status"] != "running":
+        print("任务已结束，无需恢复。")
+        return
+
+    print("上次运行未正常终止，可从当前 phase 恢复。")
+    cfg = state.get("config", {})
+    scheduler = Scheduler(
+        run_dir=".",
+        goal=cfg.get("user_request", ""),
+        mode=cfg.get("mode", "auto"),
+        max_cycles=cfg.get("max_cycles", 5),
+        convergence_rounds=cfg.get("convergence_rounds", 2),
+        aider_timeout_seconds=cfg.get("aider_timeout_seconds", 600),
+        aider_retry_count=cfg.get("aider_retry_count", 2),
+        model=cfg.get("model"),
+    )
+    final_state = scheduler.run()
+    termination = final_state.get("termination", {})
+    print(
+        f"Finished | Status: {termination.get('status')} | "
+        f"Reason: {termination.get('exit_reason')}"
+    )
+    sys.exit(0 if termination.get("status") == "completed" else 1)
 
 
 def _cmd_init():

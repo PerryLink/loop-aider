@@ -102,7 +102,6 @@ class FileLock:
                     json.dump(lock_info, f)
                     f.flush()
                     os.fsync(f.fileno())
-                self._fd = fd
                 self._acquired = True
                 self.logger.debug("锁获取成功: %s (pid=%d)", self.lock_path, os.getpid())
                 return True
@@ -133,13 +132,6 @@ class FileLock:
 
         即使锁文件已被手动删除，本方法也不会抛出异常。
         """
-        if self._fd is not None:
-            try:
-                os.close(self._fd)
-            except OSError:
-                pass
-            self._fd = None
-
         if self.lock_path.exists():
             try:
                 self.lock_path.unlink()
@@ -175,13 +167,21 @@ class FileLock:
             content = self.lock_path.read_text(encoding="utf-8")
             data = json.loads(content)
             acquired = data.get("acquired_at", "")
-            if not acquired:
-                return True
-            acquired_dt = datetime.fromisoformat(acquired)
-            age = (datetime.now(timezone.utc) - acquired_dt).total_seconds()
-            return age > (self.lock_timeout_minutes * 60)
+            if acquired:
+                acquired_dt = datetime.fromisoformat(acquired)
+                age = (datetime.now(timezone.utc) - acquired_dt).total_seconds()
+                return age > (self.lock_timeout_minutes * 60)
         except (json.JSONDecodeError, ValueError, OSError):
+            pass
+
+        # 锁文件内容不完整（例如另一个进程刚 O_CREAT 尚未写完）：
+        # 不能立即判为过期，否则会出现双持有。仅在文件 mtime 超过
+        # 超时时间后才按僵尸锁清理。
+        try:
+            mtime_age = time.time() - self.lock_path.stat().st_mtime
+        except OSError:
             return True
+        return mtime_age > (self.lock_timeout_minutes * 60)
 
     def _force_release(self):
         """强制删除过期锁文件。"""

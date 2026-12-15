@@ -251,7 +251,6 @@ class StateMachine:
                         },
                         f,
                     )
-                self._lock_fd = fd
                 return True
             except FileExistsError:
                 # 锁文件已存在，检查是否过期
@@ -266,12 +265,6 @@ class StateMachine:
     def release_lock(self):
         """释放锁文件并清理文件描述符。"""
         lock_path = self.state_dir / ".lock"
-        if hasattr(self, "_lock_fd"):
-            try:
-                os.close(self._lock_fd)
-            except OSError:
-                pass
-            del self._lock_fd
         if lock_path.exists():
             lock_path.unlink()
 
@@ -287,16 +280,23 @@ class StateMachine:
         """
         if not lock_path.exists():
             return True
+        timeout_seconds = getattr(self, "lock_timeout_minutes", 15) * 60
         try:
             with open(lock_path, "r") as f:
                 data = json.load(f)
             acquired = data.get("acquired_at", "")
-            acquired_dt = datetime.fromisoformat(acquired)
-            age = (datetime.now(timezone.utc) - acquired_dt).total_seconds()
-            timeout_minutes = getattr(self, "lock_timeout_minutes", 15)
-            return age > (timeout_minutes * 60)
-        except Exception:
+            if acquired:
+                acquired_dt = datetime.fromisoformat(acquired)
+                age = (datetime.now(timezone.utc) - acquired_dt).total_seconds()
+                return age > timeout_seconds
+        except (OSError, ValueError, TypeError):
+            pass
+        # 内容不完整/键缺失时按 mtime 判断，避免把“正在写入”的锁当过期
+        try:
+            mtime_age = time.time() - lock_path.stat().st_mtime
+        except OSError:
             return True
+        return mtime_age > timeout_seconds
 
     def _force_release_lock(self, lock_path: Path):
         """强制删除过期锁文件。"""

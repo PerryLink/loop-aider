@@ -404,3 +404,70 @@ class TestAiderSessionTracking:
         session = scheduler.state["aider_session"]
         assert session["total_aider_calls"] == 2
         assert session["total_aider_duration_ms"] == 3000
+
+
+class TestArtifactTracking:
+    """artifact 文件应写入 state['artifacts'] 并支撑收敛判定。"""
+
+    def test_artifacts_recorded_and_part1_converges(self, scheduler, temp_run_dir):
+        artifacts_dir = Path(temp_run_dir) / "artifacts"
+        artifacts_dir.mkdir(parents=True)
+        phases = [
+            ("part_1_1", "01-requirements.md", "requirements.md"),
+            ("part_1_2", "02-direction.md", "direction.md"),
+            ("part_1_3", "03-solution.md", "solution.md"),
+        ]
+        for phase, filename, _key in phases:
+            (artifacts_dir / filename).write_text("# artifact\n", encoding="utf-8")
+            scheduler.state["progress"]["phase"] = phase
+            scheduler._update_artifacts()
+
+        assert {"requirements.md", "direction.md", "solution.md"} <= set(
+            scheduler.state["artifacts"]
+        )
+
+        scheduler.state["progress"]["phase"] = "part_2_1"
+        scheduler.state["progress"]["phase_transitions"] = [
+            {"from": "init", "to": "part_1_1"},
+            {"from": "part_1_1", "to": "part_1_2"},
+            {"from": "part_1_2", "to": "part_1_3"},
+        ]
+        scheduler.state["progress"]["convergence_counter"] = 2
+        scheduler.state["issues"]["active"] = {"p0": [], "p1": [], "p2": []}
+
+        assert scheduler.convergence.should_terminate(scheduler.state).converged
+
+    def test_missing_artifact_is_removed(self, scheduler, temp_run_dir):
+        artifacts_dir = Path(temp_run_dir) / "artifacts"
+        artifacts_dir.mkdir(parents=True)
+        artifact = artifacts_dir / "01-requirements.md"
+        artifact.write_text("# ok\n", encoding="utf-8")
+        scheduler.state["progress"]["phase"] = "part_1_1"
+        scheduler._update_artifacts()
+        assert "requirements.md" in scheduler.state["artifacts"]
+
+        artifact.unlink()
+        scheduler._update_artifacts()
+        assert "requirements.md" not in scheduler.state["artifacts"]
+
+
+class TestSemanticCommitWiring:
+    def test_successful_phase_creates_semantic_commit(self, scheduler):
+        scheduler.git_manager = MagicMock()
+        scheduler.git_manager.is_git_repo.return_value = True
+        result = MagicMock()
+        result.success = True
+        scheduler._maybe_commit_phase("part_2_2", 1, result)
+        scheduler.git_manager.create_semantic_commit.assert_called_once_with(
+            phase="part_2_2",
+            cycle=1,
+            template=scheduler.state["config"]["git_semantic_commit_template"],
+        )
+
+    def test_non_git_dir_skips_commit(self, scheduler):
+        scheduler.git_manager = MagicMock()
+        scheduler.git_manager.is_git_repo.return_value = False
+        result = MagicMock()
+        result.success = True
+        scheduler._maybe_commit_phase("part_2_2", 1, result)
+        scheduler.git_manager.create_semantic_commit.assert_not_called()

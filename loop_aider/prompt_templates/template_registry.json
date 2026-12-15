@@ -216,6 +216,7 @@
     "now_iso": "macros.j2::now_iso"
   },
   "phase_template_map": {
+    "init": "init.j2",
     "part_1_1": "part_1_1_requirements.j2",
     "part_1_2": "part_1_2_direction.j2",
     "part_1_3": "part_1_3_solution.j2",
@@ -230,17 +231,70 @@
     "routing": "routing.j2"
   },
   "required_vars_per_template": {
-    "part_1_1_requirements.j2": ["goal", "phase", "cycle"],
-    "part_1_2_direction.j2": ["goal", "phase", "cycle"],
-    "part_1_3_solution.j2": ["goal", "phase", "cycle"],
-    "part_2_1_plan.j2": ["goal", "phase", "cycle"],
-    "part_2_2_implementation.j2": ["goal", "phase", "cycle"],
-    "part_2_3_code_review.j2": ["goal", "phase", "cycle"],
-    "part_2_4_test_strategy.j2": ["goal", "phase", "cycle"],
-    "part_2_5_test_plan.j2": ["goal", "phase", "cycle"],
-    "part_2_6_test_execution.j2": ["goal", "phase", "cycle"],
-    "part_2_7_audit.j2": ["goal", "phase", "cycle"],
-    "part_2_8_verification.j2": ["goal", "phase", "cycle"],
-    "routing.j2": ["goal", "current_phase", "cycle"]
+    "part_1_1_requirements.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ],
+    "part_1_2_direction.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ],
+    "part_1_3_solution.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ],
+    "part_2_1_plan.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ],
+    "part_2_2_implementation.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ],
+    "part_2_3_code_review.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ],
+    "part_2_4_test_strategy.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ],
+    "part_2_5_test_plan.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ],
+    "part_2_6_test_execution.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ],
+    "part_2_7_audit.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ],
+    "part_2_8_verification.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ],
+    "routing.j2": [
+      "goal",
+      "current_phase",
+      "cycle"
+    ],
+    "init.j2": [
+      "goal",
+      "phase",
+      "cycle"
+    ]
   }
 }

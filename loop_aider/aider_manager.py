@@ -392,6 +392,7 @@ class AiderManager:
         Returns the .j2 filename (without path).
         """
         PHASE_TEMPLATE_MAP = {
+            "init":      "init.j2",
             "part_1_1":  "part_1_1_requirements.j2",
             "part_1_2":  "part_1_2_direction.j2",
             "part_1_3":  "part_1_3_solution.j2",

@@ -7,6 +7,7 @@ tests/test_state_machine.py —— 状态机单元测试。
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -122,3 +123,23 @@ class TestStateMachine:
             # 由于指数退避，这里可能超时失败
             assert result is False or sm2.acquire_lock() is False
             sm1.release_lock()
+
+
+def test_state_machine_lock_partial_json_not_stale():
+    """刚创建但内容不完整的锁文件不应立即被判为过期。"""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        sm = StateMachine(state_dir=tmpdir)
+        lock_path = Path(tmpdir) / ".lock"
+        lock_path.write_text("", encoding="utf-8")
+        assert sm._is_lock_stale(lock_path) is False
+
+
+def test_state_machine_lock_old_partial_json_is_stale():
+    """内容不完整且 mtime 超过锁超时的锁文件可作为僵尸锁清理。"""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        sm = StateMachine(state_dir=tmpdir)
+        lock_path = Path(tmpdir) / ".lock"
+        lock_path.write_text("", encoding="utf-8")
+        old = time.time() - 16 * 60
+        os.utime(lock_path, (old, old))
+        assert sm._is_lock_stale(lock_path) is True

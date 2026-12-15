@@ -210,6 +210,10 @@ class TestDeadLockDetection:
         Path(lock_path).parent.mkdir(parents=True, exist_ok=True)
         Path(lock_path).write_text("not valid json", encoding="utf-8")
 
+        # 模拟写入未完成/损坏的旧锁文件
+        old = time.time() - 16 * 60
+        os.utime(lock_path, (old, old))
+
         lock = FileLock(lock_path, lock_timeout_minutes=15)
         assert lock._is_lock_stale() is True
 
@@ -220,6 +224,10 @@ class TestDeadLockDetection:
             json.dumps({"pid": 12345, "hostname": "test"}),
             encoding="utf-8",
         )
+
+        # 模拟写入未完成/损坏的旧锁文件
+        old = time.time() - 16 * 60
+        os.utime(lock_path, (old, old))
 
         lock = FileLock(lock_path, lock_timeout_minutes=15)
         assert lock._is_lock_stale() is True
@@ -232,6 +240,10 @@ class TestDeadLockDetection:
             encoding="utf-8",
         )
 
+        # 模拟写入未完成/损坏的旧锁文件
+        old = time.time() - 16 * 60
+        os.utime(lock_path, (old, old))
+
         lock = FileLock(lock_path, lock_timeout_minutes=15)
         assert lock._is_lock_stale() is True
 
@@ -241,6 +253,18 @@ class TestDeadLockDetection:
         lock.acquire()
         assert lock._is_lock_stale() is False
         lock.release()
+
+    def test_fresh_partial_lock_not_stale(self, lock_path):
+        """验证: 刚创建但内容尚未写完的锁不能被判为过期（防止双持有）。"""
+        Path(lock_path).write_text("", encoding="utf-8")
+        lock = FileLock(lock_path, lock_timeout_minutes=15)
+        assert lock._is_lock_stale() is False
+
+    def test_fresh_invalid_lock_not_stale(self, lock_path):
+        """验证: 另一个进程刚写入半截 JSON 时锁仍被视为有效。"""
+        Path(lock_path).write_text("not valid json", encoding="utf-8")
+        lock = FileLock(lock_path, lock_timeout_minutes=15)
+        assert lock._is_lock_stale() is False
 
 
 # =============================================================================

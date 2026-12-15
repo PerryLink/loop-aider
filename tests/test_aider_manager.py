@@ -104,3 +104,20 @@ class TestAiderManagerRunPhase:
         mgr._health = HealthStatus.NOT_FOUND
         with pytest.raises(RuntimeError, match="not found"):
             mgr.run_phase("part_1_1", {"goal": "test", "cycle": 1})
+
+
+class TestTemplateMapInit:
+    def test_init_phase_has_template(self):
+        from loop_aider.aider_manager import AiderManager
+        mgr = AiderManager({})
+        assert mgr.get_template_for_phase("init") == "init.j2"
+        assert (mgr.template_dir / "init.j2").is_file()
+
+    def test_init_template_renders(self):
+        from loop_aider.aider_manager import AiderManager
+        mgr = AiderManager({})
+        rendered = mgr.render_template(
+            "init.j2", {"goal": "build a CLI", "phase": "init", "cycle": 1}
+        )
+        assert "build a CLI" in rendered
+        assert "INIT_EXPLORATION_COMPLETE" in rendered

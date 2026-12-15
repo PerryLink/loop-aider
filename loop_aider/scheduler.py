@@ -53,6 +53,7 @@ from .router import Router, RoutingDecision, RoutingAction
 from .convergence import ConvergenceEngine
 from .repair import RepairManager, RepairContext
 from .phase_guard import TrustLevel, PhaseBlockedError, PhasePausedError
+from .git_manager import GitManager
 
 
 # ---------------------------------------------------------------------------
@@ -76,6 +77,29 @@ PART2_PHASES = [
 
 # 完整 11 阶段序列
 ALL_PHASES = PART1_PHASES + PART2_PHASES
+
+# phase -> [(state.artifacts 键, Aider 模板约定的产物文件名)]
+# 键名与 router._get_expected_artifacts / convergence 检查保持一致。
+PHASE_ARTIFACT_FILES = {
+    "init": [],
+    "part_1_1": [("requirements.md", "01-requirements.md")],
+    "part_1_2": [("direction.md", "02-direction.md")],
+    "part_1_3": [("solution.md", "03-solution.md")],
+    "part_2_1": [
+        ("plan.md", "04-implementation-plan.md"),
+        ("task_list.json", "05-task-list.json"),
+    ],
+    "part_2_2": [("implementation_diff", "05b-implementation-diff.patch")],
+    "part_2_3": [("review.md", "06-code-review.md")],
+    "part_2_4": [("test_strategy.md", "07-test-strategy.md")],
+    "part_2_5": [
+        ("test_plan.md", "07-test-plan.md"),
+        ("test_plan.json", "08-test-plan.json"),
+    ],
+    "part_2_6": [("test_results.json", "08-test-results.json")],
+    "part_2_7": [("issue_list.json", "09-issue-list.json")],
+    "part_2_8": [("verification.md", "10-verification.md")],
+}
 
 
 # ---------------------------------------------------------------------------
@@ -168,6 +192,7 @@ class Scheduler:
         self.router = Router(config=self.state["config"])
         self.convergence = ConvergenceEngine(config=self.state["config"])
         self.repair_manager = RepairManager(config=self.state["config"])
+        self.git_manager = GitManager(cwd=str(self.run_dir))
 
         # 运行状态
         self._terminated = False
@@ -383,21 +408,27 @@ class Scheduler:
         # 4. 更新 Aider 会话统计
         self._update_aider_session(result)
 
-        # 5. 提取审计问题
+        # 5. 将本阶段产出的 artifact 写入 state["artifacts"]（供收敛/路由校验）
+        self._update_artifacts()
+
+        # 6. 语义化 Git 提交（Aider 以 --no-auto-commits 运行）
+        self._maybe_commit_phase(phase, cycle, result)
+
+        # 7. 提取审计问题
         audit_issues = getattr(result, "audit_issues", [])
 
-        # 6. 路由决策
+        # 8. 路由决策
         decision = self.router.routing_decision(
             self.state, result, audit_issues, phase
         )
 
-        # 7. 收敛更新
+        # 9. 收敛更新
         self._update_convergence(result, decision, audit_issues)
 
-        # 8. 根据路由决策执行操作
+        # 10. 根据路由决策执行操作
         self._execute_routing_decision(decision, result)
 
-        # 9. 更新问题跟踪
+        # 11. 更新问题跟踪
         self._update_issue_tracking(audit_issues, decision, result)
 
     # ========================================================================
@@ -429,7 +460,79 @@ class Scheduler:
             "context_summary": self.state.get("context_snapshot", {}).get(
                 "narrative_1k", ""
             ),
+            "cwd": str(self.run_dir),
         }
+
+    def _artifact_roots(self) -> list[Path]:
+        """返回 artifact 文件可能所在的目录（去重）。"""
+        candidates = [
+            self.run_dir / "artifacts",
+            self.state_dir / "artifacts",
+            self.run_dir / ".aider" / "loop-aider" / "artifacts",
+            Path.cwd() / "artifacts",
+        ]
+        roots: list[Path] = []
+        seen: set[str] = set()
+        for root in candidates:
+            key = str(root.resolve())
+            if key not in seen:
+                seen.add(key)
+                roots.append(root)
+        return roots
+
+    def _update_artifacts(self):
+        """把当前 phase 产出的 artifact 文件记录到 state["artifacts"]。
+
+        模板约定的产物文件位于 ``artifacts/`` 目录；缺失时移除对应记录，
+        确保收敛判定（Part 1 需要 requirements/direction/solution 三者）
+        与磁盘实际状态一致。
+        """
+        phase = self.state.get("progress", {}).get("phase", "")
+        artifacts = self.state.setdefault("artifacts", {})
+        for key, filename in PHASE_ARTIFACT_FILES.get(phase, []):
+            found: Optional[Path] = None
+            for root in self._artifact_roots():
+                candidate = root / filename
+                try:
+                    if candidate.is_file() and candidate.stat().st_size > 0:
+                        found = candidate
+                        break
+                except OSError:
+                    continue
+            if found is None:
+                artifacts.pop(key, None)
+                continue
+            try:
+                size = found.stat().st_size
+            except OSError:
+                size = 0
+            artifacts[key] = {
+                "path": str(found),
+                "present": True,
+                "size": size,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+            self.logger.info("Artifact 已记录: %s -> %s", key, found)
+
+    def _maybe_commit_phase(self, phase: str, cycle: int, result: AiderResult):
+        """阶段成功后由 loop-aider 创建语义化 Git 提交。
+
+        仅在 Git 仓库内且工作区有变更时提交；失败只告警，不中断循环。
+        """
+        config = self.state.get("config", {})
+        if not config.get("git_semantic_commits", True):
+            return
+        if not getattr(result, "success", False):
+            return
+        try:
+            if not self.git_manager.is_git_repo():
+                return
+            template = config.get("git_semantic_commit_template")
+            self.git_manager.create_semantic_commit(
+                phase=phase, cycle=cycle, template=template
+            )
+        except Exception as exc:  # Git 不是核心流程，失败不终止循环
+            self.logger.warning("语义化 Git 提交失败: %s", exc)
 
     def _get_files_for_phase(self, phase: str) -> Optional[list[str]]:
         """获取当前 phase 相关的文件列表。

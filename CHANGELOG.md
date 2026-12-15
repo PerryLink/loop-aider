@@ -4,6 +4,18 @@ All notable changes to loop-aider will be documented in this file.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **`run` is now wired to the real `Scheduler` loop** (previously it executed a single phase and exited; `init` would crash because no `init.j2` template existed). `resume` now re-enters the scheduler from the saved state instead of only printing status.
+- **Added `init.j2` prompt template** and registered it in `PHASE_TEMPLATE_MAP` / `template_registry.json`; the scheduler auto-advances the clean `init` phase to `part_1_1`.
+- **`state["artifacts"]` is now populated from the artifact files written by Aider** (`artifacts/01-requirements.md`, `02-direction.md`, `03-solution.md`, ...), so Part 1 convergence and router artifact checks can actually succeed. Router expected-artifact keys were aligned with the real template output names. Missing files remove stale entries.
+- **Semantic Git commits are now created by the scheduler** after successful phases (`GitManager`), matching the documented `--no-auto-commits` + `[loop-aider] phase=X cycle=Y` behavior.
+- CLI startup banner now uses `loop_aider.__version__` instead of hardcoded `v0.1.0`.
+- **Lock race fixed**: an empty/partially-written lock file is no longer treated as stale immediately (both `FileLock` and `StateMachine`), preventing double lock ownership. Stale cleanup falls back to lock-file mtime.
+- README CLI reference corrected (removed nonexistent `--no-pause`, `--json-output`, and `--auto` options; documented per-command options). Added regression tests for scheduler artifacts, Git commit wiring, init template, CLI scheduler wiring, and lock staleness.
+
 ## [v0.1.0] — 2026-06-13
 
 ### 新增 (Added)

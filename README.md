@@ -108,17 +108,16 @@ python -m loop_aider.cli <command> [OPTIONS]
 Commands:
   init      Initialize workspace and create state file
   run       Start autonomous loop with a goal
-  status    Show current loop status
-  resume    Resume from last interruption
+  status    Show current loop status (JSON summary)
+  resume    Re-enter the scheduler from the saved state
 
-Options:
-  --goal TEXT           Natural-language goal description
-  --model MODEL         Aider model (e.g., sonnet, opus, gpt-4o)
-  --max-cycles N        Maximum loop cycles (default: 5)
-  --convergence-rounds N  Rounds needed for convergence (default: 2)
-  --safe / --auto / --unsafe / --interactive
-  --no-pause            Don't pause for user confirmation
-  --json-output         Output results as JSON
+Options (run only):
+  --goal TEXT            Natural-language goal description (required)
+  --model MODEL          Aider model (e.g., sonnet, opus, gpt-4o)
+  --max-cycles N         Maximum loop cycles (default: 5)
+  --convergence-rounds N Rounds needed for convergence (default: 2)
+  --safe / --unsafe / --interactive
+                         Trust mode (default: auto)
 ```
 
 ---
@@ -132,7 +131,7 @@ A: Aider is a single-turn coding assistant — you give it a prompt, it edits co
 A: No. loop-aider itself is rules-based (regex + conditions) — it makes no external LLM API calls. All AI capability comes through the Aider subprocess, so you only need to configure Aider's API key via environment variables or Aider config files.
 
 **Q: Will it make unwanted changes to my repo?**
-A: In `--safe` mode, every major decision pauses for your approval. In `--auto` mode (default), only dangerous operations trigger a pause. All changes are committed with semantic messages per phase, so you can always `git log` and revert. The PhaseGuard post-call audits also detect unexpected file changes.
+A: In `--safe` mode, every major decision pauses for your approval. In `auto` mode (default), only dangerous operations trigger a pause. All changes are committed with semantic messages per phase, so you can always `git log` and revert. The PhaseGuard post-call audits also detect unexpected file changes.
 
 **Q: Does it work on Windows?**
 A: Yes, with full support. loop-aider includes Windows-specific adaptations: `subprocess shell=True`, `ReplaceFileW` for atomic file operations, and path handling for Windows separators. PyInstaller builds produce a native `.exe`.
@@ -254,17 +253,16 @@ python -m loop_aider.cli <命令> [选项]
 命令:
   init      初始化工作区并创建状态文件
   run       使用目标启动自主循环
-  status    显示当前循环状态
-  resume    从上次中断处恢复
+  status    显示当前循环状态（JSON 摘要）
+  resume    从已保存的 state.json 重新进入调度循环
 
-选项:
-  --goal TEXT           自然语言目标描述
-  --model MODEL         Aider 模型（如 sonnet, opus, gpt-4o）
-  --max-cycles N        最大循环次数（默认: 5）
-  --convergence-rounds N  收敛所需轮数（默认: 2）
-  --safe / --auto / --unsafe / --interactive
-  --no-pause            不暂停等待用户确认
-  --json-output         以 JSON 格式输出结果
+选项（仅 run）:
+  --goal TEXT            自然语言目标描述（必填）
+  --model MODEL          Aider 模型（如 sonnet, opus, gpt-4o）
+  --max-cycles N         最大循环次数（默认: 5）
+  --convergence-rounds N 收敛所需轮数（默认: 2）
+  --safe / --unsafe / --interactive
+                         信任模式（默认: auto）
 ```
 
 ---
@@ -278,7 +276,7 @@ A: Aider 是单轮编程助手——你给它一个提示，它编辑代码，�
 A: 不需要。loop-aider 本身是基于规则的（正则 + 条件判断）——它不进行外部 LLM API 调用。所有 AI 能力通过 Aider 子进程提供，你只需要通过环境变量或 Aider 配置文件配置 Aider 的 API 密钥。
 
 **Q: 它会对我的仓库进行不必要的更改吗？**
-A: 在 `--safe` 模式下，每个重大决定都会暂停等待你的批准。在 `--auto` 模式（默认）下，只有危险操作会触发暂停。所有更改都会按阶段以语义化消息提交，因此你可以随时 `git log` 并回滚。PhaseGuard 调用后审计也会检测意外的文件变更。
+A: 在 `--safe` 模式下，每个重大决定都会暂停等待你的批准。在 `auto` 模式（默认）下，只有危险操作会触发暂停。所有更改都会按阶段以语义化消息提交，因此你可以随时 `git log` 并回滚。PhaseGuard 调用后审计也会检测意外的文件变更。
 
 **Q: 它在 Windows 上能工作吗？**
 A: 可以，完全支持。loop-aider 包含 Windows 特定适配：`subprocess shell=True`、用于原子文件操作的 `ReplaceFileW`，以及 Windows 路径分隔符处理。PyInstaller 构建可生成原生 `.exe` 文件。

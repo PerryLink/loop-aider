@@ -316,13 +316,13 @@ class Router:
             "part_1_1": ["requirements.md"],
             "part_1_2": ["direction.md"],
             "part_1_3": ["solution.md"],
-            "part_2_1": ["plan.md"],
-            "part_2_2": [],  # 实施阶段产出的是代码文件，不在此处追踪
+            "part_2_1": ["plan.md", "task_list.json"],
+            "part_2_2": ["implementation_diff"],
             "part_2_3": ["review.md"],
             "part_2_4": ["test_strategy.md"],
-            "part_2_5": ["test_plan.md"],
-            "part_2_6": ["test_results.md"],
-            "part_2_7": ["audit.md"],
+            "part_2_5": ["test_plan.md", "test_plan.json"],
+            "part_2_6": ["test_results.json"],
+            "part_2_7": ["issue_list.json"],
             "part_2_8": ["verification.md"],
         }
         return PHASE_ARTIFACTS.get(phase, [])

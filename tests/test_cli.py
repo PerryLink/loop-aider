@@ -27,6 +27,14 @@ from loop_aider.config import Config
 from loop_aider.state_machine import StateMachine
 
 
+def _fake_scheduler_for(state):
+    """构造一个不实际运行循环的 Scheduler mock。"""
+    scheduler = MagicMock()
+    scheduler.state = state
+    scheduler.run.return_value = state
+    return scheduler
+
+
 # =============================================================================
 # CLI Argument Parsing
 # =============================================================================
@@ -257,45 +265,53 @@ class TestRunCommand:
             assert loaded["config"]["max_cycles"] == 7
             assert loaded["config"]["convergence_rounds"] == 4
 
-    def test_run_command_health_check_compatible(self):
-        """验证: run 命令 health check 在兼容版本下正常。"""
-        with patch("loop_aider.aider_manager.AiderManager.check_health") as mock_hc:
-            from loop_aider.aider_manager import HealthStatus
-            mock_hc.return_value = HealthStatus.OK
-            with patch("loop_aider.aider_manager.AiderManager.get_version", return_value="0.86.1"):
-                with patch("loop_aider.aider_manager.AiderManager.run_phase") as mock_rp:
-                    mock_rp.return_value = MagicMock(exit_code=0, duration_ms=100)
+    def test_run_command_health_check_compatible(self, tmp_path):
+        """验证: run 命令在兼容版本下构建 Scheduler 并驱动完整闭环。"""
+        from loop_aider.config import Config
+        from loop_aider.aider_manager import HealthStatus
 
-                    args = argparse.Namespace(
-                        goal="test",
-                        model=None,
-                        safe=False, unsafe=False, interactive=False,
-                        max_cycles=1, convergence_rounds=1,
-                    )
+        config = Config(state_dir=str(tmp_path))
+        fake_scheduler = MagicMock()
+        fake_scheduler.state = {"progress": {"phase": "part_1_1"}}
+        fake_scheduler.run.return_value = {
+            "termination": {"status": "completed", "exit_reason": "done"}
+        }
+        args = argparse.Namespace(
+            goal="test",
+            model=None,
+            safe=False, unsafe=False, interactive=False,
+            max_cycles=1, convergence_rounds=1,
+        )
 
-                    try:
-                        with patch("sys.exit") as mock_exit:
-                            _cmd_run(args)
-                            mock_exit.assert_called_once()
-                    except SystemExit:
-                        pass  # 正常情况
+        with patch("loop_aider.cli.Config.from_args", return_value=config), \
+             patch("loop_aider.cli.Scheduler", return_value=fake_scheduler) as mock_sched_cls, \
+             patch("loop_aider.aider_manager.AiderManager.check_health", return_value=HealthStatus.OK), \
+             patch("loop_aider.aider_manager.AiderManager.get_version", return_value="0.86.1"):
+            with patch("sys.exit") as mock_exit:
+                _cmd_run(args)
+        mock_sched_cls.assert_called_once()
+        fake_scheduler.run.assert_called_once()
+        mock_exit.assert_called_once_with(0)
 
-    def test_run_command_health_check_not_found(self):
-        """验证: run 命令在 Aider 未安装时退出。"""
-        with patch("loop_aider.aider_manager.AiderManager.check_health") as mock_hc:
-            from loop_aider.aider_manager import HealthStatus
-            mock_hc.return_value = HealthStatus.NOT_FOUND
-            with patch("loop_aider.aider_manager.AiderManager.get_version", return_value="0.0.0"):
-                args = argparse.Namespace(
-                    goal="test",
-                    model=None,
-                    safe=False, unsafe=False, interactive=False,
-                    max_cycles=1, convergence_rounds=1,
-                )
+    def test_run_command_health_check_not_found(self, tmp_path):
+        """验证: run 命令在 Aider 未安装时退出（不写入仓库状态目录）。"""
+        from loop_aider.config import Config
+        from loop_aider.aider_manager import HealthStatus
 
-                with pytest.raises(SystemExit) as exc_info:
-                    _cmd_run(args)
-                assert exc_info.value.code == 1
+        config = Config(state_dir=str(tmp_path))
+        with patch("loop_aider.cli.Config.from_args", return_value=config), \
+             patch("loop_aider.aider_manager.AiderManager.check_health", return_value=HealthStatus.NOT_FOUND), \
+             patch("loop_aider.aider_manager.AiderManager.get_version", return_value="0.0.0"):
+            args = argparse.Namespace(
+                goal="test",
+                model=None,
+                safe=False, unsafe=False, interactive=False,
+                max_cycles=1, convergence_rounds=1,
+            )
+
+            with pytest.raises(SystemExit) as exc_info:
+                _cmd_run(args)
+            assert exc_info.value.code == 1
 
 
 # =============================================================================
@@ -381,9 +397,13 @@ class TestResumeCommand:
             state["termination"]["status"] = "running"
             sm.save_state(state)
 
-            with patch("loop_aider.cli.StateMachine") as MockSM:
+            fake = _fake_scheduler_for(state)
+            with patch("loop_aider.cli.StateMachine") as MockSM, \
+                 patch("loop_aider.cli.Scheduler", return_value=fake), \
+                 patch("sys.exit") as mock_exit:
                 MockSM.return_value = sm
                 _cmd_resume()
+                mock_exit.assert_called_once_with(1)
 
             captured = capsys.readouterr()
             assert "part_1_2" in captured.out
@@ -398,9 +418,13 @@ class TestResumeCommand:
             state["termination"]["status"] = "running"
             sm.save_state(state)
 
-            with patch("loop_aider.cli.StateMachine") as MockSM:
+            fake = _fake_scheduler_for(state)
+            with patch("loop_aider.cli.StateMachine") as MockSM, \
+                 patch("loop_aider.cli.Scheduler", return_value=fake), \
+                 patch("sys.exit") as mock_exit:
                 MockSM.return_value = sm
                 _cmd_resume()
+                mock_exit.assert_called_once_with(1)
 
             captured = capsys.readouterr()
             assert "未正常终止" in captured.out
@@ -413,9 +437,11 @@ class TestResumeCommand:
             state["termination"]["status"] = "completed"
             sm.save_state(state)
 
-            with patch("loop_aider.cli.StateMachine") as MockSM:
+            with patch("loop_aider.cli.StateMachine") as MockSM, \
+                 patch("loop_aider.cli.Scheduler") as mock_sched_cls:
                 MockSM.return_value = sm
                 _cmd_resume()
+                mock_sched_cls.assert_not_called()
 
             captured = capsys.readouterr()
             assert "未正常终止" not in captured.out
@@ -430,9 +456,13 @@ class TestResumeCommand:
             state["termination"]["status"] = "running"
             sm.save_state(state)
 
-            with patch("loop_aider.cli.StateMachine") as MockSM:
+            fake = _fake_scheduler_for(state)
+            with patch("loop_aider.cli.StateMachine") as MockSM, \
+                 patch("loop_aider.cli.Scheduler", return_value=fake), \
+                 patch("sys.exit") as mock_exit:
                 MockSM.return_value = sm
                 _cmd_resume()
+                mock_exit.assert_called_once_with(1)
 
             captured = capsys.readouterr()
             assert "part_2_5" in captured.out
